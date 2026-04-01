@@ -16,7 +16,8 @@ Zenn 記事「usecase 層でトランザクションを制御する Go のパタ
 │   │   └── task.go
 │   ├── infra/                         # DB 実装（sqlx）・TxManager 実装
 │   │   ├── transaction.go             # txKey / withTx / getTx / DoInTx
-│   │   ├── task_repository.go         # getDB ヘルパー（tx/db フォールバック）
+│   │   ├── base_repository.go         # getDB ヘルパー（tx/db フォールバック）
+│   │   ├── task_repository.go
 │   │   └── completion_log_repository.go
 │   └── handler/                       # HTTP ハンドラ
 │       └── task.go
@@ -103,16 +104,16 @@ curl -s -X PATCH http://localhost:8080/tasks/1/complete \
 ### ① context を介した tx の透過的な伝播
 
 `infra/transaction.go` の `DoInTx` が tx を context に埋め込み、
-各リポジトリの `getDB` ヘルパーが取り出します。
+各リポジトリが `baseRepository.getDB` 経由で取り出します。
 
 ```
 DoInTx
   └─ withTx(ctx, tx)  ← tx を ctx に埋め込む
        └─ fn(ctx)
             └─ taskRepo.UpdateStatus(ctx, ...)
-                 └─ getDB(ctx)  ← ctx から tx を取り出す
+                 └─ baseRepository.getDB(ctx)  ← ctx から tx を取り出す
             └─ logRepo.Create(ctx, ...)
-                 └─ getDB(ctx)  ← 同じ tx を取り出す
+                 └─ baseRepository.getDB(ctx)  ← 同じ tx を取り出す
 ```
 
 ### ② usecase 層はトランザクションを意識しない
@@ -136,4 +137,23 @@ func (u *TaskUsecase) ListTasks(ctx context.Context) ([]*domain.Task, error) {
     return u.taskRepo.List(ctx)
 }
 ```
-# tx-sampel-in-usecase-layer
+
+### ④ baseRepository で getDB を一元管理
+
+`getDB` を `baseRepository` に切り出し、各リポジトリが埋め込みで共有します。
+リポジトリが増えても `base_repository.go` の1箇所だけ管理すれば済みます。
+
+```go
+type baseRepository struct{ db *sqlx.DB }
+
+func (b *baseRepository) getDB(ctx context.Context) sqlx.ExtContext {
+    if tx, ok := getTx(ctx); ok {
+        return tx
+    }
+    return b.db
+}
+
+// 各リポジトリは埋め込むだけ
+type taskRepository struct{ baseRepository }
+type completionLogRepository struct{ baseRepository }
+```

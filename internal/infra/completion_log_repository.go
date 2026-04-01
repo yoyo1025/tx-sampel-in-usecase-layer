@@ -9,18 +9,11 @@ import (
 )
 
 type completionLogRepository struct {
-	db *sqlx.DB
+	baseRepository
 }
 
 func NewCompletionLogRepository(db *sqlx.DB) domain.CompletionLogRepository {
-	return &completionLogRepository{db: db}
-}
-
-func (r *completionLogRepository) getDB(ctx context.Context) sqlx.ExtContext {
-	if tx, ok := getTx(ctx); ok {
-		return tx
-	}
-	return r.db
+	return &completionLogRepository{baseRepository{db: db}}
 }
 
 func (r *completionLogRepository) Create(ctx context.Context, log *domain.CompletionLog) error {

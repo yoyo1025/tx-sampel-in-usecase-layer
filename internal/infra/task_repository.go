@@ -10,21 +10,11 @@ import (
 )
 
 type taskRepository struct {
-	db *sqlx.DB
+	baseRepository
 }
 
 func NewTaskRepository(db *sqlx.DB) domain.TaskRepository {
-	return &taskRepository{db: db}
-}
-
-// getDB は ctx に tx があればそれを、なければ db を返す。
-// リポジトリの全メソッドがこれを経由することで、
-// トランザクションの有無によらず同じ実装が使い回せる。
-func (r *taskRepository) getDB(ctx context.Context) sqlx.ExtContext {
-	if tx, ok := getTx(ctx); ok {
-		return tx
-	}
-	return r.db
+	return &taskRepository{baseRepository{db: db}}
 }
 
 func (r *taskRepository) List(ctx context.Context) ([]*domain.Task, error) {
